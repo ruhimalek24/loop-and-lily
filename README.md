@@ -1,6 +1,6 @@
 # LOOP & LILY – Handmade Crochet Store
 
-A premium, editorial-style storefront for a handmade crochet brand. Built with **Next.js 16 (App Router)**,
+A beginner friendly Next.js project: a premium, editorial-style storefront for a handmade crochet brand. Built with **Next.js 16 (App Router)**,
 **TypeScript** and **Tailwind CSS** as the Week 2 · Day 6 training activity (Next.js application structure).
 
 > Demo project: all products are local demo data. There is no checkout or payment, and the contact form
