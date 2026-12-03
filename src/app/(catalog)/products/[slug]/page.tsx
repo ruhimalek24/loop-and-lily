@@ -4,13 +4,14 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import ProductGrid from "@/components/product/ProductGrid";
 import ProductImage from "@/components/product/ProductImage";
+import AdminEditLink from "@/components/admin/AdminEditLink";
 import PurchasePanel from "@/components/product/PurchasePanel";
 import Badge from "@/components/ui/Badge";
 import Breadcrumbs from "@/components/ui/Breadcrumbs";
 import Price from "@/components/ui/Price";
 import Rating from "@/components/ui/Rating";
 import SectionHeading from "@/components/ui/SectionHeading";
-import { getAllProducts, getCategoryBySlug, getProductBySlug, getRelatedProducts } from "@/lib/catalog";
+import { getAllProducts, getProductBySlug, getRelatedProducts } from "@/lib/catalog";
 import { availabilityInfo } from "@/lib/format";
 
 /*
@@ -20,14 +21,17 @@ import { availabilityInfo } from "@/lib/format";
  */
 
 /** Pre-builds one HTML page per product at build time, so product pages load instantly. */
-export function generateStaticParams() {
-  return getAllProducts().map((product) => ({ slug: product.slug }));
+export async function generateStaticParams() {
+  const slugs = (await getAllProducts()).map((product) => ({ slug: product.slug }));
+  // Cache Components needs at least one param at build time; an empty database gets a placeholder (→ 404).
+  // Products created later by the admin are rendered on their first visit.
+  return slugs.length > 0 ? slugs : [{ slug: "__placeholder__" }];
 }
 
 /** Gives each product page its own <title> and description. */
 export async function generateMetadata({ params }: PageProps<"/products/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = await getProductBySlug(slug);
   return product ? { title: product.name, description: product.shortDescription } : { title: "Piece not found" };
 }
 
@@ -43,13 +47,12 @@ export default function ProductPage({ params }: PageProps<"/products/[slug]">) {
 
 async function ProductDetail({ params }: Pick<PageProps<"/products/[slug]">, "params">) {
   const { slug } = await params;
-  const product = getProductBySlug(slug);
+  const product = await getProductBySlug(slug);
 
   // Unknown slug → render the nearest not-found.tsx (this folder's own one).
   if (!product) notFound();
 
-  const category = getCategoryBySlug(product.category);
-  const related = getRelatedProducts(product);
+  const related = await getRelatedProducts(product);
   const stock = availabilityInfo[product.availability];
 
   return (
@@ -59,7 +62,7 @@ async function ProductDetail({ params }: Pick<PageProps<"/products/[slug]">, "pa
           items={[
             { label: "Home", href: "/" },
             { label: "Shop", href: "/shop" },
-            ...(category ? [{ label: category.name, href: `/categories/${category.slug}` }] : []),
+            { label: product.categoryName, href: `/categories/${product.category}` },
             { label: product.name },
           ]}
         />
@@ -75,6 +78,10 @@ async function ProductDetail({ params }: Pick<PageProps<"/products/[slug]">, "pa
               {product.badges.includes("bestseller") && <Badge tone="cream">Bestseller</Badge>}
               {product.badges.includes("new") && <Badge tone="rose">New</Badge>}
             </div>
+            {/* Only rendered for a logged-in admin (reads the admin cookie per request, so it streams in). */}
+            <Suspense fallback={null}>
+              <AdminEditLink productId={product.id} />
+            </Suspense>
             <h1 className="mt-5 font-display text-5xl leading-[1] font-medium text-charcoal md:text-6xl">{product.name}</h1>
             <div className="mt-4">
               <Rating value={product.rating} count={product.reviewCount} size="md" />
@@ -86,7 +93,7 @@ async function ProductDetail({ params }: Pick<PageProps<"/products/[slug]">, "pa
 
             <div className="mt-8">
               {/* The only Client Component on this page: quantity + add to cart + wishlist. */}
-              <PurchasePanel slug={product.slug} name={product.name} availability={product.availability} />
+              <PurchasePanel slug={product.slug} name={product.name} availability={product.availability} stock={product.stock} />
             </div>
 
             <div className="mt-8 grid gap-3 rounded-[1.75rem] bg-white/70 p-5 sm:grid-cols-3">
@@ -119,7 +126,7 @@ async function ProductDetail({ params }: Pick<PageProps<"/products/[slug]">, "pa
 
       {related.length > 0 && (
         <section className="container-page mt-16">
-          <SectionHeading eyebrow="You may also love" title={`More from ${category?.name ?? "this collection"}`} />
+          <SectionHeading eyebrow="You may also love" title={`More from ${product.categoryName}`} />
           <div className="mt-10">
             <ProductGrid products={related} />
           </div>

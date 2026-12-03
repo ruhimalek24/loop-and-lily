@@ -1,0 +1,79 @@
+# Continuous Integration: on every push and pull request, GitHub runs the same checks we run locally.
+# If any step fails, the run (and the pull request) shows a red ❌, so broken code is noticed before merging.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# The workflow only needs to read the code.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older, still-running check.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # A throw-away PostgreSQL server that exists only for this run. No real database is ever used.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # CI-only values. They are not secrets: the database above disappears after the run.
+    # The real .env is never uploaded (it is in .gitignore).
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/day15_loop_lily
+      DATABASE_URL_TEST: postgresql://ci:ci@localhost:5432/day15_loop_lily_test
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies (exact versions from package-lock.json)
+        run: npm ci
+
+      - name: Create the two databases and apply migrations
+        run: |
+          npm run db:create
+          npm run db:migrate
+          npm run db:migrate:test
+
+      - name: Seed the demo catalogue
+        run: |
+          npm run db:seed
+          npm run db:seed:test
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check
+        run: npm run type-check
+
+      - name: Tests (unit + integration on the test database)
+        run: npm run test
+
+      - name: Production build
+        run: npm run build

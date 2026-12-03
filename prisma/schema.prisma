@@ -1,0 +1,148 @@
+// Day 15: Loop & Lily catalogue in PostgreSQL (database: day15_loop_lily, tests: day15_loop_lily_test).
+// Extra CHECK constraints are added by hand in the migration SQL (Prisma has no syntax for them).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  // CommonJS output works in Next.js, Vitest and tsx without "type": "module" in package.json.
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Stock status. @map keeps the database values identical to the app's strings ("in-stock", ...).
+enum Availability {
+  IN_STOCK      @map("in-stock")
+  LOW_STOCK     @map("low-stock")
+  MADE_TO_ORDER @map("made-to-order")
+  SOLD_OUT      @map("sold-out")
+
+  @@map("availability")
+}
+
+enum ProductBadge {
+  BESTSELLER @map("bestseller")
+  NEW        @map("new")
+  LIMITED    @map("limited")
+
+  @@map("product_badge")
+}
+
+model Category {
+  id          Int       @id @default(autoincrement())
+  slug        String    @unique
+  name        String    @unique
+  tagline     String
+  description String
+  /// { kind: "illustration", motif, palette } or { kind: "photo", src, alt }
+  image       Json
+  sortOrder   Int       @default(0) @map("sort_order")
+  products    Product[]
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("categories")
+}
+
+model Product {
+  id               String         @id @default(cuid())
+  slug             String         @unique
+  name             String
+  categoryId       Int            @map("category_id")
+  /// Restrict: a category that still has products cannot be deleted.
+  category         Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  /// Whole rupees, like the original demo data.
+  price            Int
+  compareAtPrice   Int?           @map("compare_at_price")
+  shortDescription String         @map("short_description")
+  description      String
+  details          String[]
+  rating           Float          @default(0)
+  reviewCount      Int            @default(0) @map("review_count")
+  availability     Availability   @default(IN_STOCK)
+  badges           ProductBadge[]
+  featured         Boolean        @default(false)
+  addedOn          DateTime       @default(now()) @map("added_on") @db.Date
+  makingHours      Int            @map("making_hours")
+  /// Units that can still be sold. CHECK (stock >= 0) in the migration; decreased only by a placed order.
+  stock            Int            @default(0)
+  /// { kind: "illustration", ... } or { kind: "photo", src: "/api/product-images/<id>?v=...", alt }
+  image            Json
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  uploadedImage    ProductImage?
+  orderItems       OrderItem[]
+
+  @@index([categoryId])
+  @@index([availability])
+  @@map("products")
+}
+
+/// An image uploaded by the admin (JPEG / PNG / WebP, max 2 MB), stored in PostgreSQL as BYTEA.
+/// One per product; deleted together with its product.
+model ProductImage {
+  productId   String   @id @map("product_id")
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  contentType String   @map("content_type")
+  bytes       Bytes
+  size        Int
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("product_images")
+}
+
+/// Shop customers. Completely separate from the admin (who has no row here).
+model Customer {
+  id           String   @id @default(cuid())
+  /// Always stored in lower case (CHECK in the migration).
+  email        String   @unique
+  name         String
+  /// scrypt hash: "scrypt$N$r$p$salt$hash" (never the password itself)
+  passwordHash String   @map("password_hash")
+  orders       Order[]
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("customers")
+}
+
+enum OrderStatus {
+  PLACED @map("placed")
+
+  @@map("order_status")
+}
+
+model Order {
+  id         String      @id @default(cuid())
+  /// Restrict: a customer with orders can't be deleted, so order history can't disappear.
+  customerId String      @map("customer_id")
+  customer   Customer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  status     OrderStatus @default(PLACED)
+  /// Whole rupees; equals the sum of the item line totals.
+  total      Int
+  items      OrderItem[]
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  @@index([customerId, createdAt])
+  @@map("orders")
+}
+
+/// One line of an order. Name, slug and price are SNAPSHOTS copied when the order was placed, so the
+/// order history stays correct after the product is edited or deleted (product_id then becomes NULL).
+model OrderItem {
+  id          Int      @id @default(autoincrement())
+  orderId     String   @map("order_id")
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String?  @map("product_id")
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName String   @map("product_name")
+  productSlug String   @map("product_slug")
+  unitPrice   Int      @map("unit_price")
+  quantity    Int
+  lineTotal   Int      @map("line_total")
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}

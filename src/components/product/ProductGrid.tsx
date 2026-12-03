@@ -1,8 +1,8 @@
-import type { Product } from "@/types/product";
+import type { ProductSummary } from "@/types/product";
 import ProductCard from "./ProductCard";
 
 interface ProductGridProps {
-  products: Product[];
+  products: ProductSummary[];
   /** How many of the first cards should load their image eagerly. */
   priorityCount?: number;
 }

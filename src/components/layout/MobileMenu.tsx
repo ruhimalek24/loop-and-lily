@@ -6,11 +6,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { getAllCategories } from "@/lib/catalog";
 import { useHydrated } from "@/store/create-persistent-store";
+import type { Category } from "@/types/product";
 import { isActivePath, mainNav } from "./navigation";
 
-export default function MobileMenu() {
+export default function MobileMenu({ categories }: { categories: Pick<Category, "slug" | "name">[] }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const hydrated = useHydrated();
@@ -67,7 +67,7 @@ export default function MobileMenu() {
 
         <p className="eyebrow mt-10">All categories</p>
         <ul className="mt-3 flex flex-wrap gap-2">
-          {getAllCategories().map((category) => (
+          {categories.map((category) => (
             <li key={category.slug}>
               <Link href={`/categories/${category.slug}`} onClick={close} className="inline-block rounded-full bg-white px-4 py-2 text-sm text-cocoa shadow-soft">
                 {category.name}

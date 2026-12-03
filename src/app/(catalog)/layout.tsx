@@ -1,4 +1,5 @@
-import CategoryNav from "@/components/catalog/CategoryNav";
+import { Suspense } from "react";
+import CategoryNav, { CategoryNavList } from "@/components/catalog/CategoryNav";
 import { getAllCategories } from "@/lib/catalog";
 
 /*
@@ -9,12 +10,15 @@ import { getAllCategories } from "@/lib/catalog";
  *     RootLayout (header + footer) → CatalogLayout (category bar) → page
  * - Pages outside the group (home, about, cart…) don't get the category bar.
  */
-export default function CatalogLayout({ children }: { children: React.ReactNode }) {
-  const categories = getAllCategories().map(({ slug, name }) => ({ slug, name }));
+export default async function CatalogLayout({ children }: { children: React.ReactNode }) {
+  const categories = (await getAllCategories()).map(({ slug, name }) => ({ slug, name }));
 
   return (
     <>
-      <CategoryNav categories={categories} />
+      {/* CategoryNav reads the URL; on request-time URLs the un-highlighted fallback shows first. */}
+      <Suspense fallback={<CategoryNavList categories={categories} pathname={null} />}>
+        <CategoryNav categories={categories} />
+      </Suspense>
       {children}
     </>
   );

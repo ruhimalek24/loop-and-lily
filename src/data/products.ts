@@ -1,11 +1,11 @@
-import type { Product } from "@/types/product";
+import type { ProductRecord } from "@/types/product";
 import { backdrop, palette, yarn } from "./palettes";
 
 /**
- * Local demo catalogue (the "data source" in the data-flow diagram).
- * In a real store this would come from a database or CMS; pages read it only through src/lib/catalog.ts.
+ * Demo catalogue. Since Day 15 this is only the SEED data: `npm run db:seed` copies it into PostgreSQL,
+ * and the app reads products from the database through src/lib/catalog.ts.
  */
-export const products: Product[] = [
+export const products: ProductRecord[] = [
   /* ------------------------------ Bags ------------------------------ */
   {
     id: "p-001",

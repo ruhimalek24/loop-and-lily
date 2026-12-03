@@ -1,7 +1,7 @@
 "use client";
 // Client Component: the cart lives in this browser's localStorage, so it can only be read on the client.
 
-import { ArrowRight, Info, ShoppingBag, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowRight, Info, Lock, ShoppingBag, Trash2 } from "lucide-react";
 import Link from "next/link";
 import ProductImage from "@/components/product/ProductImage";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -13,7 +13,7 @@ import QuantityControl from "./QuantityControl";
 
 export default function CartView() {
   const hydrated = useHydrated();
-  const { lines, itemCount, subtotal } = useCartSummary();
+  const { lines, itemCount, subtotal, hasProblems } = useCartSummary();
 
   // Until the browser has loaded the saved cart, show a skeleton (not "your cart is empty").
   if (!hydrated) return <CartSkeleton />;
@@ -45,7 +45,7 @@ export default function CartView() {
     <div className="grid items-start gap-10 lg:grid-cols-[1fr_24rem]">
       <section aria-label="Cart items">
         <ul className="divide-y divide-cocoa/12 border-y border-cocoa/12">
-          {lines.map(({ product, quantity, lineTotal }) => (
+          {lines.map(({ product, quantity, lineTotal, problem }) => (
             <li key={product.slug} className="flex gap-4 py-6 sm:gap-6">
               <Link href={`/products/${product.slug}`} className="relative aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-2xl bg-cream-deep sm:w-32">
                 <ProductImage image={product.image} label={product.name} sizes="128px" />
@@ -59,6 +59,14 @@ export default function CartView() {
                       </Link>
                     </h2>
                     <p className="mt-1 text-sm text-cocoa">{formatPrice(product.price)} each</p>
+                    {problem && (
+                      <p className="mt-1 flex items-center gap-1.5 text-sm text-rose-deep">
+                        <AlertCircle size={14} aria-hidden="true" />
+                        {problem}
+                        {problem !== "Sold out" && ": lower the quantity"}
+                        {problem === "Sold out" && ": remove it to check out"}
+                      </p>
+                    )}
                   </div>
                   <p className="font-medium whitespace-nowrap text-charcoal">{formatPrice(lineTotal)}</p>
                 </div>
@@ -117,12 +125,21 @@ export default function CartView() {
           </div>
         </dl>
 
-        <Button size="lg" className="mt-6 w-full" disabled aria-describedby="checkout-note">
-          Checkout
-        </Button>
+        {/* Checkout needs a customer login: /checkout sends guests to the login page and back. */}
+        {hasProblems || itemCount === 0 ? (
+          <Button size="lg" className="mt-6 w-full" disabled aria-describedby="checkout-note">
+            Checkout
+          </Button>
+        ) : (
+          <ButtonLink href="/checkout" size="lg" className="mt-6 w-full" icon={<Lock size={16} />} aria-describedby="checkout-note">
+            Checkout
+          </ButtonLink>
+        )}
         <p id="checkout-note" className="mt-3 flex gap-2 text-xs leading-relaxed text-cocoa">
           <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-          This is a demo store: checkout and payments are not available, and no real orders are placed.
+          {hasProblems
+            ? "Some pieces are sold out or have less stock than you chose. Fix them above to check out."
+            : "Demo store: no real payment is taken. Placing the order counts as a successful purchase."}
         </p>
       </aside>
     </div>

@@ -3,7 +3,9 @@ import Link from "next/link";
 import { getAllCategories } from "@/lib/catalog";
 import Logo from "./Logo";
 
-export default function Footer() {
+export default async function Footer() {
+  const categories = await getAllCategories();
+
   return (
     <footer className="mt-24 bg-charcoal text-cream/80">
       <div className="container-page grid gap-12 py-16 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
@@ -19,7 +21,7 @@ export default function Footer() {
         <div>
           <h2 className="eyebrow text-rose!">Shop</h2>
           <ul className="mt-5 space-y-3 text-sm">
-            {getAllCategories().map((category) => (
+            {categories.map((category) => (
               <li key={category.slug}>
                 <Link href={`/categories/${category.slug}`} className="transition hover:text-cream">
                   {category.name}

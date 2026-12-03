@@ -6,12 +6,18 @@ import { usePathname } from "next/navigation";
 import { isActivePath, mainNav } from "./navigation";
 
 export default function NavLinks() {
-  const pathname = usePathname();
+  return <NavLinkList pathname={usePathname()} />;
+}
 
+/**
+ * The links themselves. `pathname: null` (no active link) is used as the <Suspense> fallback in Header
+ * on pages whose URL is only known at request time (e.g. /admin/products/[id]/edit).
+ */
+export function NavLinkList({ pathname }: { pathname: string | null }) {
   return (
     <ul className="hidden items-center gap-7 lg:flex">
       {mainNav.map((item) => {
-        const active = isActivePath(pathname, item.href);
+        const active = pathname !== null && isActivePath(pathname, item.href);
         return (
           <li key={item.href}>
             <Link

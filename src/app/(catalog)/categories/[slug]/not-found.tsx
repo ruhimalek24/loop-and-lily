@@ -4,14 +4,16 @@ import EmptyState from "@/components/ui/EmptyState";
 import { getAllCategories } from "@/lib/catalog";
 
 /* Shown when categories/[slug]/page.tsx calls notFound() for an unknown category. */
-export default function CategoryNotFound() {
+export default async function CategoryNotFound() {
+  const categories = await getAllCategories();
+
   return (
     <div className="container-page py-20">
       <EmptyState
         icon={Shapes}
         title="That category doesn't exist"
         description="We don't have a collection at that address. Here are the ones we do make:"
-        action={getAllCategories().map((category) => (
+        action={categories.map((category) => (
           <Link
             key={category.slug}
             href={`/categories/${category.slug}`}

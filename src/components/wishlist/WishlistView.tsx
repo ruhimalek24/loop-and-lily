@@ -6,20 +6,21 @@ import ProductGridSkeleton from "@/components/catalog/ProductGridSkeleton";
 import ProductGrid from "@/components/product/ProductGrid";
 import { ButtonLink } from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
-import { getProductBySlug } from "@/lib/catalog";
 import { pluralize } from "@/lib/format";
+import { useProductIndex } from "@/store/catalog-index";
 import { useHydrated } from "@/store/create-persistent-store";
 import { useWishlist } from "@/store/wishlist";
-import type { Product } from "@/types/product";
+import type { ProductSummary } from "@/types/product";
 
 export default function WishlistView() {
   const hydrated = useHydrated();
   const slugs = useWishlist();
+  const index = useProductIndex();
 
   if (!hydrated) return <ProductGridSkeleton count={4} />;
 
   // Turn saved slugs back into products. The type guard tells TypeScript `undefined` was filtered out.
-  const products = slugs.map(getProductBySlug).filter((product): product is Product => product !== undefined);
+  const products = slugs.map((slug) => index.get(slug)).filter((product): product is ProductSummary => product !== undefined);
 
   if (products.length === 0) {
     return (

@@ -1,7 +1,7 @@
 "use client";
 // Client Component: the counts come from the cart and wishlist saved in this browser.
 
-import { Heart, ShoppingBag } from "lucide-react";
+import { Heart, ShoppingBag, UserRound } from "lucide-react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { useCartSummary } from "@/store/cart";
@@ -30,6 +30,15 @@ export default function HeaderActions() {
 
   return (
     <div className="flex items-center gap-0.5">
+      {/* Customer account (orders). Guests are sent to the login page from there. Not the admin area. */}
+      <Link
+        href="/account/orders"
+        aria-label="Your account and orders"
+        title="Your account and orders"
+        className="flex size-11 items-center justify-center rounded-full text-charcoal transition hover:bg-charcoal/6"
+      >
+        <UserRound size={21} strokeWidth={1.6} />
+      </Link>
       <CountLink href="/wishlist" label="Wishlist" count={wishlist.length} icon={Heart} />
       <CountLink href="/cart" label="Cart" count={itemCount} icon={ShoppingBag} />
     </div>

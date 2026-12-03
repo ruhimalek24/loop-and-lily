@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Jost } from "next/font/google";
 import Footer from "@/components/layout/Footer";
 import Header from "@/components/layout/Header";
+import { getProductSummaries } from "@/lib/catalog";
+import { CatalogProvider } from "@/store/catalog-index";
 import "./globals.css";
 
 /*
@@ -37,18 +39,23 @@ export const viewport: Viewport = {
   themeColor: "#FFF9F2",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // Cached database read (see src/lib/catalog.ts): the cart and wishlist need the current catalogue.
+  const products = await getProductSummaries();
+
   return (
     <html lang="en" className={`${display.variable} ${sans.variable} antialiased`}>
       <body className="flex min-h-dvh flex-col">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-charcoal focus:px-4 focus:py-2 focus:text-cream">
           Skip to content
         </a>
-        <Header />
-        <main id="main" className="flex-1">
-          {children}
-        </main>
-        <Footer />
+        <CatalogProvider products={products}>
+          <Header />
+          <main id="main" className="flex-1">
+            {children}
+          </main>
+          <Footer />
+        </CatalogProvider>
       </body>
     </html>
   );

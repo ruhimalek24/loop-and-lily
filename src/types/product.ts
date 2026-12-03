@@ -51,7 +51,8 @@ export type ProductImage =
 
 /* ---------- Interfaces ---------- */
 
-export interface Product {
+/** A product as stored (the seed data in src/data/products.ts has exactly these fields). */
+export interface ProductRecord {
   id: string;
   slug: string;
   name: string;
@@ -74,6 +75,27 @@ export interface Product {
   makingHours: number;
   image: ProductImage;
 }
+
+/**
+ * A product as the app reads it from the database: the record plus its category's display name and stock.
+ * `availability` is what shoppers see: it is "sold-out" whenever stock is 0, whatever the admin's label says.
+ */
+export interface Product extends ProductRecord {
+  categoryName: string;
+  /** Units left (PostgreSQL column products.stock, never negative). */
+  stock: number;
+  /** The label the admin chose in the form (shown to shoppers while stock > 0). */
+  availabilitySetting: Availability;
+}
+
+/**
+ * The fields a product card, the cart and the wishlist need. The whole catalogue is sent to the browser
+ * in this smaller shape (see CatalogProvider), so long descriptions are not shipped on every page.
+ */
+export type ProductSummary = Pick<
+  Product,
+  "id" | "slug" | "name" | "category" | "categoryName" | "price" | "compareAtPrice" | "rating" | "reviewCount" | "availability" | "badges" | "image" | "stock"
+>;
 
 export interface Category {
   slug: CategorySlug;

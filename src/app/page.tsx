@@ -11,12 +11,11 @@ import { getFeaturedProducts, getNewArrivals } from "@/lib/catalog";
 
 /*
  * app/page.tsx → the "/" route.
- * A Server Component (the default): it reads the demo data directly on the server and sends finished HTML.
+ * A Server Component (the default): it reads the catalogue from PostgreSQL (cached) and sends finished HTML.
  * No data has to be fetched from the browser.
  */
-export default function HomePage() {
-  const featured = getFeaturedProducts(4);
-  const newArrivals = getNewArrivals(4);
+export default async function HomePage() {
+  const [featured, newArrivals] = await Promise.all([getFeaturedProducts(4), getNewArrivals(4)]);
 
   return (
     <>

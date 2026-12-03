@@ -20,7 +20,19 @@ export default function ProductImage({ image, label, className = "", sizes = "(m
     case "illustration":
       return <ProductArt motif={image.motif} palette={image.palette} label={label} className={`size-full ${className}`} />;
     case "photo":
-      return <Image src={image.src} alt={image.alt} fill sizes={sizes} priority={priority} className={`object-cover ${className}`} />;
+      // Admin-uploaded photos come from our own route (/api/product-images/…), already limited to 2 MB,
+      // so they are served as they are instead of through the image optimizer.
+      return (
+        <Image
+          src={image.src}
+          alt={image.alt}
+          fill
+          sizes={sizes}
+          priority={priority}
+          unoptimized={image.src.startsWith("/api/product-images/")}
+          className={`object-cover ${className}`}
+        />
+      );
     default: {
       // If a new image kind is added to the union but not handled here, this line fails to compile.
       const unhandled: never = image;

@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { getCategoryBySlug } from "@/lib/catalog";
 import { availabilityInfo } from "@/lib/format";
-import type { Product, ProductBadge } from "@/types/product";
+import type { ProductBadge, ProductSummary } from "@/types/product";
 import Badge, { type BadgeTone } from "../ui/Badge";
 import Price from "../ui/Price";
 import Rating from "../ui/Rating";
@@ -16,7 +15,7 @@ const badgeStyles: Record<ProductBadge, { label: string; tone: BadgeTone }> = {
 };
 
 interface ProductCardProps {
-  product: Product;
+  product: ProductSummary;
   /** Eager-load the image for cards visible above the fold. */
   priority?: boolean;
 }
@@ -27,7 +26,6 @@ interface ProductCardProps {
  * buttons inside it (WishlistButton, QuickAddButton) are Client Components.
  */
 export default function ProductCard({ product, priority }: ProductCardProps) {
-  const category = getCategoryBySlug(product.category);
   const soldOut = product.availability === "sold-out";
   const stock = availabilityInfo[product.availability];
 
@@ -67,7 +65,7 @@ export default function ProductCard({ product, priority }: ProductCardProps) {
 
       <div className="mt-4 flex flex-1 flex-col gap-1.5 px-1">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[0.68rem] tracking-[0.18em] text-cocoa/80 uppercase">{category?.name}</p>
+          <p className="text-[0.68rem] tracking-[0.18em] text-cocoa/80 uppercase">{product.categoryName}</p>
           {product.availability !== "in-stock" && !soldOut && <p className="text-[0.7rem] text-rose-deep">{stock.label}</p>}
         </div>
         <h3 className="font-display text-xl leading-tight font-medium text-charcoal">

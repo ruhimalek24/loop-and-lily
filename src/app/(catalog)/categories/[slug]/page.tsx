@@ -7,7 +7,7 @@ import ProductGrid from "@/components/product/ProductGrid";
 import ProductImage from "@/components/product/ProductImage";
 import Breadcrumbs from "@/components/ui/Breadcrumbs";
 import { ButtonLink } from "@/components/ui/Button";
-import { getAllCategories, getCategoryBySlug, getProductsByCategory, sortProducts } from "@/lib/catalog";
+import { getAllCategories, getCategoryBySlug, getProductsByCategory } from "@/lib/catalog";
 import { pluralize } from "@/lib/format";
 
 /*
@@ -15,13 +15,15 @@ import { pluralize } from "@/lib/format";
  * The [slug] value is checked against the known category slugs; anything else shows not-found.tsx.
  */
 
-export function generateStaticParams() {
-  return getAllCategories().map((category) => ({ slug: category.slug }));
+export async function generateStaticParams() {
+  const slugs = (await getAllCategories()).map((category) => ({ slug: category.slug }));
+  // Cache Components needs at least one param at build time; an empty database gets a placeholder (→ 404).
+  return slugs.length > 0 ? slugs : [{ slug: "__placeholder__" }];
 }
 
 export async function generateMetadata({ params }: PageProps<"/categories/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const category = getCategoryBySlug(slug);
+  const category = await getCategoryBySlug(slug);
   return category ? { title: category.name, description: category.description } : { title: "Category not found" };
 }
 
@@ -35,11 +37,11 @@ export default function CategoryPage({ params }: PageProps<"/categories/[slug]">
 
 async function CategoryContent({ params }: Pick<PageProps<"/categories/[slug]">, "params">) {
   const { slug } = await params;
-  const category = getCategoryBySlug(slug);
+  const category = await getCategoryBySlug(slug);
   if (!category) notFound();
 
-  // category.slug is typed as CategorySlug, so getProductsByCategory accepts it safely.
-  const products = sortProducts(getProductsByCategory(category.slug), "featured");
+  // category.slug is typed as CategorySlug, so getProductsByCategory accepts it safely (sorted by "featured").
+  const products = await getProductsByCategory(category.slug);
 
   return (
     <>

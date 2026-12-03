@@ -11,7 +11,14 @@ interface CategoryNavProps {
 }
 
 export default function CategoryNav({ categories }: CategoryNavProps) {
-  const pathname = usePathname();
+  return <CategoryNavList categories={categories} pathname={usePathname()} />;
+}
+
+/**
+ * The bar itself. `pathname: null` (nothing highlighted) is the <Suspense> fallback in the catalog layout,
+ * used on pages whose URL is only known at request time (e.g. a product the admin created after the build).
+ */
+export function CategoryNavList({ categories, pathname }: CategoryNavProps & { pathname: string | null }) {
   const links = [{ href: "/shop", label: "All pieces" }, ...categories.map((c) => ({ href: `/categories/${c.slug}`, label: c.name }))];
 
   return (

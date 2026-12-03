@@ -2,11 +2,11 @@ import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import ProductImage from "@/components/product/ProductImage";
 import SectionHeading from "@/components/ui/SectionHeading";
-import { getAllCategories, getProductsByCategory } from "@/lib/catalog";
+import { getAllCategories, getCategoryProductCounts } from "@/lib/catalog";
 import { pluralize } from "@/lib/format";
 
-export default function CategoryShowcase() {
-  const categories = getAllCategories();
+export default async function CategoryShowcase() {
+  const [categories, counts] = await Promise.all([getAllCategories(), getCategoryProductCounts()]);
 
   return (
     <section id="categories" className="container-page scroll-mt-28 py-20 md:py-28">
@@ -30,7 +30,7 @@ export default function CategoryShowcase() {
                 </span>
               </div>
               <h3 className="mt-4 text-center font-display text-xl font-medium text-charcoal">{category.name}</h3>
-              <p className="mt-0.5 text-center text-xs tracking-wide text-cocoa">{pluralize(getProductsByCategory(category.slug).length, "piece")}</p>
+              <p className="mt-0.5 text-center text-xs tracking-wide text-cocoa">{pluralize(counts[category.slug] ?? 0, "piece")}</p>
             </Link>
           </li>
         ))}

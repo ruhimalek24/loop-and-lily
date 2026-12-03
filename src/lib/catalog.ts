@@ -1,96 +1,139 @@
+import "server-only";
 /**
- * Data-access layer. Pages and components ask these functions for data instead of importing the raw arrays,
- * so the data source could later become a database without touching any page.
+ * Data-access layer. Pages and components ask these functions for data instead of querying the database
+ * themselves. Since Day 15 the data comes from PostgreSQL (through Prisma) instead of the local arrays,
+ * and the function names stayed the same, so pages only had to add `await`.
+ *
+ * Caching (Next.js Cache Components):
+ * - `'use cache'` stores each result, so most page views don't query the database at all.
+ * - `cacheTag("products")` / `cacheTag("categories")` label the results. When an admin creates, edits or
+ *   deletes a product, the mutation expires the "products" tag and the next request reads fresh data.
+ * - `cacheLife("max")` keeps results until a tag is expired (the catalogue changes only through the admin).
  */
-import { categories } from "@/data/categories";
-import { products } from "@/data/products";
-import type { Category, CategorySlug, Product, SortOption } from "@/types/product";
+import { cacheLife, cacheTag } from "next/cache";
+import { parseProductQuery, type ProductQuery } from "@/lib/catalog-options";
+import { SLUG_PATTERN } from "@/lib/product-schema";
+import { prisma } from "@/server/db";
+import { productInclude, toCategory, toProduct, toProductSummary } from "@/server/catalog/mappers";
+import { buildProductOrderBy } from "@/server/catalog/query";
+import { findProducts } from "@/server/products/service";
+import type { Category, CategorySlug, Product, ProductSummary } from "@/types/product";
 
-/* ---------- Lookups ---------- */
+export { isCategorySlug, sortLabels } from "@/lib/catalog-options";
 
-export function getAllProducts(): Product[] {
-  return products;
+function productCache() {
+  cacheLife("max");
+  cacheTag("products");
 }
 
-export function getAllCategories(): Category[] {
-  return categories;
+/* ---------- Categories ---------- */
+
+export async function getAllCategories(): Promise<Category[]> {
+  "use cache";
+  cacheLife("max");
+  cacheTag("categories");
+  const rows = await prisma.category.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  return rows.map(toCategory);
 }
 
-/** Returns `undefined` when no product has that slug, so the caller decides how to handle it. */
-export function getProductBySlug(slug: string): Product | undefined {
-  return products.find((product) => product.slug === slug);
+export async function getCategoryBySlug(slug: string): Promise<Category | undefined> {
+  return (await getAllCategories()).find((category) => category.slug === slug);
 }
 
-/** Type guard: when it returns true, TypeScript narrows `value` from `string` to `CategorySlug`. */
-export function isCategorySlug(value: string): value is CategorySlug {
-  return categories.some((category) => category.slug === value);
+/** Number of products in each category, for the home page. */
+export async function getCategoryProductCounts(): Promise<Partial<Record<CategorySlug, number>>> {
+  "use cache";
+  productCache();
+  const rows = await prisma.category.findMany({ select: { slug: true, _count: { select: { products: true } } } });
+  return Object.fromEntries(rows.map((row) => [row.slug, row._count.products]));
 }
 
-export function getCategoryBySlug(slug: string): Category | undefined {
-  return categories.find((category) => category.slug === slug);
+/* ---------- Products ---------- */
+
+export async function getAllProducts(): Promise<Product[]> {
+  "use cache";
+  productCache();
+  const rows = await prisma.product.findMany({ include: productInclude, orderBy: buildProductOrderBy("featured") });
+  return rows.map(toProduct);
 }
 
-export function getProductsByCategory(slug: CategorySlug): Product[] {
-  return products.filter((product) => product.category === slug);
+/** Every product in the small card shape, for the cart and wishlist in the browser. */
+export async function getProductSummaries(): Promise<ProductSummary[]> {
+  "use cache";
+  productCache();
+  return (await getAllProducts()).map(toProductSummary);
 }
 
-export function getFeaturedProducts(limit = 4): Product[] {
-  return products.filter((product) => product.featured).slice(0, limit);
+/**
+ * Returns `undefined` when no product has that slug, so the caller decides how to handle it.
+ * Impossible slugs are rejected before the cache, so random URLs can't fill it.
+ */
+export async function getProductBySlug(slug: string): Promise<Product | undefined> {
+  if (!SLUG_PATTERN.test(slug) || slug.length > 80) return undefined;
+  return getProductBySlugCached(slug);
 }
 
-export function getNewArrivals(limit = 4): Product[] {
-  return sortProducts(products, "newest").slice(0, limit);
+async function getProductBySlugCached(slug: string): Promise<Product | undefined> {
+  "use cache";
+  productCache();
+  const row = await prisma.product.findUnique({ where: { slug }, include: productInclude });
+  return row ? toProduct(row) : undefined;
+}
+
+export async function getProductsByCategory(slug: CategorySlug): Promise<Product[]> {
+  return searchProducts({ search: "", category: slug, sort: "featured" });
+}
+
+export async function getFeaturedProducts(limit = 4): Promise<Product[]> {
+  "use cache";
+  productCache();
+  const rows = await prisma.product.findMany({
+    where: { featured: true },
+    include: productInclude,
+    orderBy: buildProductOrderBy("featured"),
+    take: limit,
+  });
+  return rows.map(toProduct);
+}
+
+export async function getNewArrivals(limit = 4): Promise<Product[]> {
+  "use cache";
+  productCache();
+  const rows = await prisma.product.findMany({ include: productInclude, orderBy: buildProductOrderBy("newest"), take: limit });
+  return rows.map(toProduct);
 }
 
 /** Other products from the same category, used on the product page. */
-export function getRelatedProducts(product: Product, limit = 4): Product[] {
-  return products.filter((item) => item.category === product.category && item.slug !== product.slug).slice(0, limit);
+export async function getRelatedProducts(product: Pick<Product, "slug" | "category">, limit = 4): Promise<Product[]> {
+  // Only the two fields become the cache key (not the whole product with its description).
+  return getRelatedProductsCached(product.slug, product.category, limit);
 }
 
-/* ---------- Filtering and sorting (pure functions, shared by server and client) ---------- */
-
-/** A function type: any function that compares two products the way Array.sort expects. */
-type ProductComparator = (a: Product, b: Product) => number;
-
-const comparators: Record<SortOption, ProductComparator> = {
-  featured: (a, b) => Number(b.featured) - Number(a.featured) || b.reviewCount - a.reviewCount,
-  newest: (a, b) => b.addedOn.localeCompare(a.addedOn),
-  "price-asc": (a, b) => a.price - b.price,
-  "price-desc": (a, b) => b.price - a.price,
-  rating: (a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount,
-};
-
-export const sortLabels: Record<SortOption, string> = {
-  featured: "Featured",
-  newest: "Newest",
-  "price-asc": "Price: low to high",
-  "price-desc": "Price: high to low",
-  rating: "Top rated",
-};
-
-/** Returns a new sorted array; the original is never mutated. */
-export function sortProducts(list: Product[], sort: SortOption): Product[] {
-  return [...list].sort(comparators[sort]);
-}
-
-export interface ProductQuery {
-  search?: string;
-  category?: CategorySlug | "all";
-  sort?: SortOption;
-}
-
-/** Search (name, description, category name) + category filter + sort, in one typed function. */
-export function queryProducts(list: Product[], { search = "", category = "all", sort = "featured" }: ProductQuery): Product[] {
-  const term = search.trim().toLowerCase();
-  const categoryNames = new Map(categories.map((item) => [item.slug, item.name.toLowerCase()]));
-
-  const filtered = list.filter((product) => {
-    if (category !== "all" && product.category !== category) return false;
-    if (!term) return true;
-    return [product.name, product.shortDescription, categoryNames.get(product.category) ?? ""].some((text) =>
-      text.toLowerCase().includes(term),
-    );
+async function getRelatedProductsCached(slug: string, category: CategorySlug, limit: number): Promise<Product[]> {
+  "use cache";
+  productCache();
+  const rows = await prisma.product.findMany({
+    where: { category: { slug: category }, slug: { not: slug } },
+    include: productInclude,
+    orderBy: buildProductOrderBy("featured"),
+    take: limit,
   });
+  return rows.map(toProduct);
+}
 
-  return sortProducts(filtered, sort);
+/**
+ * Search + category filter + sort for the shop page, executed in PostgreSQL.
+ * The query is re-parsed here, so even a caller passing raw values can't send anything unexpected.
+ * Category + sort views (a small, fixed set) are cached; free-text searches go straight to the database,
+ * so unique search strings can't fill the cache (design + security review finding).
+ */
+export async function searchProducts(query: ProductQuery): Promise<Product[]> {
+  const safe = parseProductQuery({ q: query.search, category: query.category, sort: query.sort });
+  return safe.search ? findProducts(safe) : browseProducts(safe.category, safe.sort);
+}
+
+async function browseProducts(category: ProductQuery["category"], sort: ProductQuery["sort"]): Promise<Product[]> {
+  "use cache";
+  productCache();
+  return findProducts({ search: "", category, sort });
 }
